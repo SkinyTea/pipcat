@@ -2,5 +2,6 @@
 *.user
 /.pipcat.git/
 /Screencast_*.webm
+/Screenshot_*.png
 /.env
 /.env.*
