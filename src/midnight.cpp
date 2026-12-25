@@ -432,7 +432,8 @@ QImage drawMidnight(const Pose &p, int coat, int pixels, QPointF offset)
     head.translate(s.head.x(), s.head.y());
     head.rotate(s.tilt);
     head.scale(1 - .12 * p.tuck, 1 - .1 * p.tuck);
-    const bool rear = (std::cos(s.yaw) < (fox ? -.45 : 0) && p.fall < .5 && p.tuck < .5) || (fox && p.lie > .5);
+    const bool rear = std::cos(s.yaw) < (fox ? -.45 : 0) && p.fall < .5 && p.tuck < .5;
+    const bool tailInFront = rear || (fox && p.lie > .5);
     const bool yarnBehind = std::cos(s.yaw) < -.15;
     FurParts parts;
     const auto addTail = [&] {
@@ -443,22 +444,34 @@ QImage drawMidnight(const Pose &p, int coat, int pixels, QPointF offset)
     };
     auto legs = [&](bool near) {
         for (const auto &leg : s.legs) {
-            if ((leg.depth >= 0) != near)
+            // Both hind legs can be closer than the body centre. The far
+            // leg still swings behind the hip, which covers its dark sock.
+            const bool farHind = fox && rear && !leg.front && leg.root.y() <= s.hip.y();
+            if ((leg.depth >= 0 && !farHind) != near)
                 continue;
             const double radius = leg.front ? 7.3 : 8.6;
             const QBrush fur = fox ? Fox::leg(leg.root, leg.foot, near) : QBrush(ink);
             parts.push_back({ limb(leg.root, leg.foot, radius, 5.25, leg.bend), fur, near && !fox ? .38 : 0. });
         }
     };
-    if (!rear)
+    if (!tailInFront)
         addTail();
     legs(false);
     const QColor body = fox ? Fox::coat : ink;
+    const double hipRadius = 15.8 - 3 * s.flight + 2.3 * p.tuck;
     parts.push_back({ limb(s.chest, s.head, 13, 12), body });
-    parts.push_back({ limb(s.hip, s.chest, 15.8 - 3 * s.flight + 2.3 * p.tuck,
+    parts.push_back({ limb(s.hip, s.chest, hipRadius,
         14.7 - 2 * s.flight + 3 * p.tuck, { 0, 3 * s.flight }), body });
     legs(true);
     if (fox) {
+        // From a rear diagonal to straight away, gradually cover the near
+        // thigh too, so the socks don't pop when the legs swap sides.
+        const double cover = rear ? hipRadius * std::cos(2 * s.yaw) : 0.;
+        if (cover > 0) {
+            QPainterPath rump;
+            rump.addEllipse(s.hip, cover, cover);
+            parts.push_back({rump, body});
+        }
         const auto bib = s.chest + s.along * 7;
         const double fluff = std::clamp(std::cos(s.yaw) + .55, 0., 1.) * (1 - p.lie);
         if (fluff > 0)
@@ -467,7 +480,7 @@ QImage drawMidnight(const Pose &p, int coat, int pixels, QPointF offset)
     } else {
         parts.push_back({ head.map(headShape(p, s)), ink });
     }
-    if (rear)
+    if (tailInFront)
         addTail();
 
     // Keep the outside rim continuous across intersecting joints and leave

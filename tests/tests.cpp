@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <effect/effect.h>
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -476,6 +477,74 @@ private Q_SLOTS:
         QVERIFY(red > 80);
         p.tail = 1;
         QVERIFY(drawCat(p, RedFox, 112).copy(brush) != profile.copy(brush));
+    }
+
+    void foxMuzzle()
+    {
+        // The underside should taper continuously from the jaw to the nose,
+        // even with the mouth open. Allow one pixel of antialiasing.
+        for (int side : {-1, 1}) {
+            const double yaw = side * std::numbers::pi / 2;
+            for (double yip : {0., 1.}) {
+                Pose p{.heading = yaw, .headHeading = yaw, .tailHeading = yaw, .meow = yip};
+                const auto image = drawCat(p, RedFox, 500);
+                int bottom = image.height();
+                for (int i = image.width() * 4 / 5; i < image.width(); ++i) {
+                    const int x = side > 0 ? i : image.width() - 1 - i;
+                    int y = image.height() - 1;
+                    while (y >= 0 && qAlpha(image.pixel(x, y)) < 128)
+                        --y;
+                    QVERIFY(y <= bottom + 1);
+                    bottom = std::min(bottom, y);
+                }
+            }
+        }
+    }
+
+    void foxEarPerspective()
+    {
+        // On rear diagonals the only dark fur in the top third is the ears.
+        // The larger share should be on the side the fox is turning towards.
+        for (int angle : {122, 135, 150, -122, -135, -150}) {
+            const double yaw = angle * std::numbers::pi / 180;
+            Pose p{.gait = 1, .heading = yaw, .headHeading = yaw, .tailHeading = yaw};
+            for (int i = 0; i < 4; ++i) {
+                p.phase = i * std::numbers::pi / 2;
+                const auto image = drawCat(p, RedFox, 160);
+                QList<int> columns;
+                for (int y = 0; y < image.height() / 3; ++y) {
+                    for (int x = 0; x < image.width(); ++x) {
+                        const auto pixel = image.pixel(x, y);
+                        if (qAlpha(pixel) > 225 && qRed(pixel) < 100)
+                            columns.append(x);
+                    }
+                }
+                QVERIFY(!columns.isEmpty());
+                const auto [left, right] = std::ranges::minmax(columns);
+                const auto near = std::ranges::count_if(columns, [&](int x) {
+                    return angle > 0 ? 2 * x > left + right : 2 * x < left + right;
+                });
+                QVERIFY(near * 2 > columns.size());
+            }
+        }
+    }
+
+    void foxHindLegs()
+    {
+        // Looking diagonally away, the far sock must stay hidden behind
+        // the orange flank throughout the stride. Mirror the sample area.
+        for (int angle : {122, 135, -122, -135}) {
+            const double yaw = angle * std::numbers::pi / 180;
+            Pose p{.gait = 1, .heading = yaw, .headHeading = yaw, .tailHeading = yaw};
+            const QRect flank(angle > 0 ? 35 : 52, 58, 13, 10);
+            for (int i = 0; i < 32; ++i) {
+                p.phase = i * std::numbers::pi / 16;
+                const auto image = drawCat(p, RedFox, 100);
+                for (int y = flank.top(); y <= flank.bottom(); ++y)
+                    for (int x = flank.left(); x <= flank.right(); ++x)
+                        QVERIFY(qRed(image.pixel(x, y)) > 140);
+            }
+        }
     }
 
     void turnsFit_data()

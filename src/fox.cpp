@@ -43,22 +43,25 @@ void head(FurParts &parts, const Pose &p, const QTransform &transform, double fa
         parts.push_back({transform.map(path), color});
     };
 
-    // The backs of the ears turn dark as the fox looks away. Offset their
-    // heights in profile so the nearer ear doesn't swallow the far one.
-    for (double side : {-1., 1.}) {
+    // Paint the far ear first. As the muzzle turns away, centre the ears
+    // over the crown so the head doesn't hide the larger, nearer ear.
+    const double far = std::copysign(1., x);
+    for (double side : {far, -far}) {
+        const double depth = -side * x;
+        const double scale = 1 + .14 * depth;
         const double flick = std::pow(std::max(0., std::sin(p.time * 2.3 + side * .14)), 26);
-        const double base = 10.2 * side * z - 6.4 * x;
-        const double height = 29 + 2.5 * z - 4 * run - 5 * p.tuck - 3 * p.lie - 3 * flick + 2 * side * x;
+        const double base = 10.2 * side * z - 6.4 * front * x;
+        const double height = 29 + 2.5 * z - 4 * run - 5 * p.tuck - 3 * p.lie - 3 * flick + 2.5 * depth;
         const double tip = base + (6 + 2 * flick) * side * z - (3 + 5 * run) * x;
-        QPainterPath ear({base - 9, -6});
-        ear.cubicTo(base - 10, -14, tip - 3, -height, tip, -height);
-        ear.cubicTo(tip + 3, -height, base + 10, -14, base + 9, -6);
+        QPainterPath ear({base - 9 * scale, -6});
+        ear.cubicTo(base - 10 * scale, -14, tip - 3 * scale, -height, tip, -height);
+        ear.cubicTo(tip + 3 * scale, -height, base + 10 * scale, -14, base + 9 * scale, -6);
         ear.closeSubpath();
         add(ear, dark);
 
-        QPainterPath inner({base - 6, -8});
-        inner.quadTo(tip - 2, -height + 5, tip, -height + 5);
-        inner.quadTo(tip + 2, -height + 5, base + 6, -8);
+        QPainterPath inner({base - 6 * scale, -8});
+        inner.quadTo(tip - 2 * scale, -height + 5, tip, -height + 5);
+        inner.quadTo(tip + 2 * scale, -height + 5, base + 6 * scale, -8);
         inner.closeSubpath();
         add(inner, blend(dark, QColor("#ffac80"), std::clamp(z * .8 + .35, 0., 1.)));
     }
@@ -98,19 +101,20 @@ void head(FurParts &parts, const Pose &p, const QTransform &transform, double fa
         QPainterPath muzzle(left);
         muzzle.quadTo(mix(left, center, .3) - Point(0, .28 * (nose - left.x())), center);
         muzzle.quadTo(mix(right, center, .3) - Point(0, .28 * (right.x() - nose)), right);
-        muzzle.quadTo(right.x() * .87, 11, nose * .63, chin + 7);
-        muzzle.quadTo(left.x() * .87, 11, left.x(), left.y());
+        // The cheek itself meets the nose. Flatten the tangent at the jaw
+        // in profile so the two curves form one smooth lower edge.
+        const double turn = std::clamp((std::abs(x) - .35) / .55, 0., 1.);
+        const Point jaw(nose * (.63 - .28 * turn), chin + 7);
+        const double controlY = std::lerp(11., jaw.y(), turn);
+        muzzle.quadTo({right.x() * .87, controlY}, jaw);
+        muzzle.quadTo({left.x() * .87, controlY}, left);
         add(muzzle, cheek);
-        QPainterPath snout({nose - 4, chin});
-        snout.quadTo(nose, chin - 2, nose + 4, chin);
-        snout.quadTo(nose - 3 * x, chin + 9, nose - 4, chin);
-        add(snout, cheek);
         QPainterPath button;
         button.addEllipse(Point(nose, chin), 3.35 * front, 2.45 * front);
         add(button, dark);
         if (p.meow > 0) {
             QPainterPath mouth;
-            mouth.addEllipse(Point(nose * .94, chin + 3.7), 2 * front, 2.3 * p.meow);
+            mouth.addEllipse(Point(nose * .52, chin + 3.7), 2 * front, 2.3 * p.meow * front);
             add(mouth, dark);
         }
     }
