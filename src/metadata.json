@@ -1,11 +1,11 @@
 {
     "KPlugin": {
         "Name": "Pip the Cat",
-        "Description": "A little cat that follows your pointer, waves on clicks and naps when you pause",
+        "Description": "A little cat or red fox that follows your pointer, waves on clicks and naps when you pause",
         "Category": "Appearance",
         "EnabledByDefault": false,
         "License": "GPL-3.0-or-later",
-        "Version": "1.2"
+        "Version": "1.3"
     },
     "X-KDE-ConfigModule": "kwin_pipcat_config"
 }

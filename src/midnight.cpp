@@ -1,7 +1,7 @@
 #include "cat.h"
+#include "fox.h"
 #include <QPainter>
 #include <QPainterPath>
-#include <QVarLengthArray>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -219,7 +219,7 @@ QPainterPath headShape(const Pose &p, const Skeleton &s)
     return head;
 }
 
-void eyes(QPainter &painter, const Pose &p, const Skeleton &s)
+void eyes(QPainter &painter, const Pose &p, const Skeleton &s, bool fox)
 {
     const double closed = std::max({ p.blink, p.purr, p.sleep, p.stretch });
     const double happy = std::max(p.purr, p.stretch);
@@ -232,7 +232,8 @@ void eyes(QPainter &painter, const Pose &p, const Skeleton &s)
             continue;
         painter.save();
         painter.setOpacity(std::min(1., (visibility - .06) * 4));
-        painter.translate(14.8 * std::sin(a), 1.2 + 2.8 * visibility);
+        const double eyeX = fox ? 17.4 * std::sin(a) - 4.5 * std::pow(std::sin(s.face), 3) : 14.8 * std::sin(a);
+        painter.translate(eyeX, (fox ? -2.35 : 1.2) + 2.8 * visibility);
         painter.rotate(-12 * std::sin(a));
         const double width = 3.9 * std::min(1., visibility + .14);
         if (p.fall > .36) {
@@ -245,18 +246,27 @@ void eyes(QPainter &painter, const Pose &p, const Skeleton &s)
                 else
                     spiral.lineTo(point);
             }
-            painter.strokePath(spiral, pen(gold, 1.15));
+            painter.strokePath(spiral, pen(fox ? Fox::dark : gold, 1.15));
         } else {
             // Close each ring into an arc without popping between drawings.
             QPainterPath eye({ -width, 0 });
             double opening = 5 * (1 - closed), curve = closed * (2.8 - 5.6 * happy);
             eye.cubicTo(-width, curve - opening, width, curve - opening, width, 0);
             eye.cubicTo(width, curve + opening, -width, curve + opening, -width, 0);
-            painter.strokePath(eye, pen(gold, 1.4 + .25 * closed));
+            if (fox) {
+                painter.fillPath(eye, Fox::dark);
+                painter.strokePath(eye, pen(Fox::dark, .8 + 1.2 * closed));
+                const double gleam = 1.35 * (1 - closed);
+                painter.setBrush(rim);
+                painter.setPen(Qt::NoPen);
+                painter.drawEllipse(Point(-.28 * width, -gleam), gleam, gleam);
+            } else {
+                painter.strokePath(eye, pen(gold, 1.4 + .25 * closed));
+            }
         }
         painter.restore();
     }
-    if (p.meow > 0 && z > .15) {
+    if (!fox && p.meow > 0 && z > .15) {
         painter.setPen(Qt::NoPen);
         painter.setBrush(gold);
         painter.drawEllipse({ 14 * std::sin(s.face), 10 }, 2.1 * z, 3 * p.meow);
@@ -402,11 +412,12 @@ void shadow(QPainter &painter, const Skeleton &s)
 }
 } // namespace
 
-QImage drawMidnight(const Pose &p, int pixels, QPointF offset)
+QImage drawMidnight(const Pose &p, int coat, int pixels, QPointF offset)
 {
     if (pixels <= 0)
         return { };
     const Skeleton s(p);
+    const bool fox = coat == RedFox;
     // Keep fine details like eye rings antialiased at small pointer sizes.
     const int size = pixels < 128 ? pixels * 2 : pixels;
     QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
@@ -421,33 +432,43 @@ QImage drawMidnight(const Pose &p, int pixels, QPointF offset)
     head.translate(s.head.x(), s.head.y());
     head.rotate(s.tilt);
     head.scale(1 - .12 * p.tuck, 1 - .1 * p.tuck);
-    const auto face = head.map(headShape(p, s));
-    const auto plume = tail(p, s);
-    const bool rear = std::cos(s.yaw) < 0 && p.fall < .5 && p.tuck < .5;
+    const bool rear = (std::cos(s.yaw) < (fox ? -.45 : 0) && p.fall < .5 && p.tuck < .5) || (fox && p.lie > .5);
     const bool yarnBehind = std::cos(s.yaw) < -.15;
-    struct Part {
-        QPainterPath shape;
-        double seam = 0;
+    FurParts parts;
+    const auto addTail = [&] {
+        if (fox)
+            Fox::tail(parts, p, s.hip, s.yaw, s.trail, s.run, s.rest);
+        else
+            parts.push_back({tail(p, s), ink, rear ? .8 : 0.});
     };
-    QVarLengthArray<Part, 10> parts;
     auto legs = [&](bool near) {
         for (const auto &leg : s.legs) {
             if ((leg.depth >= 0) != near)
                 continue;
             const double radius = leg.front ? 7.3 : 8.6;
-            parts.push_back({ limb(leg.root, leg.foot, radius, 5.25, leg.bend), near ? .38 : 0. });
+            const QBrush fur = fox ? Fox::leg(leg.root, leg.foot, near) : QBrush(ink);
+            parts.push_back({ limb(leg.root, leg.foot, radius, 5.25, leg.bend), fur, near && !fox ? .38 : 0. });
         }
     };
     if (!rear)
-        parts.push_back({ plume });
+        addTail();
     legs(false);
-    parts.push_back({ limb(s.chest, s.head, 13, 12) });
+    const QColor body = fox ? Fox::coat : ink;
+    parts.push_back({ limb(s.chest, s.head, 13, 12), body });
     parts.push_back({ limb(s.hip, s.chest, 15.8 - 3 * s.flight + 2.3 * p.tuck,
-        14.7 - 2 * s.flight + 3 * p.tuck, { 0, 3 * s.flight }) });
+        14.7 - 2 * s.flight + 3 * p.tuck, { 0, 3 * s.flight }), body });
     legs(true);
-    parts.push_back({ face });
+    if (fox) {
+        const auto bib = s.chest + s.along * 7;
+        const double fluff = std::clamp(std::cos(s.yaw) + .55, 0., 1.) * (1 - p.lie);
+        if (fluff > 0)
+            parts.push_back({limb(mix(s.head, bib, .58), bib + Point(0, 4), 10 * fluff, 4 * fluff), Fox::cream});
+        Fox::head(parts, p, head, s.face, s.run);
+    } else {
+        parts.push_back({ head.map(headShape(p, s)), ink });
+    }
     if (rear)
-        parts.push_back({ plume, .8 });
+        addTail();
 
     // Keep the outside rim continuous across intersecting joints and leave
     // enough room for both the extended stride and a raised tail.
@@ -477,14 +498,19 @@ QImage drawMidnight(const Pose &p, int pixels, QPointF offset)
     const auto border = pen(QColor(255, 254, 250, 214), 5.4);
     for (const auto &part : parts)
         painter.strokePath(part.shape, border);
+    if (fox) {
+        const auto edge = pen("#873524", 1.85);
+        for (const auto &part : parts)
+            painter.strokePath(part.shape, edge);
+    }
     for (const auto &part : parts) {
         if (part.seam > 0)
             painter.strokePath(part.shape, pen("#323234", 2 * part.seam));
-        painter.fillPath(part.shape, ink);
+        painter.fillPath(part.shape, part.fill);
     }
     painter.save();
     painter.setTransform(head, true);
-    eyes(painter, p, s);
+    eyes(painter, p, s, fox);
     painter.restore();
     if (p.yarn > 0 && !yarnBehind)
         drawYarn(painter, s.ball, p);

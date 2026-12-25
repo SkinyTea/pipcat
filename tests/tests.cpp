@@ -302,12 +302,20 @@ private Q_SLOTS:
         QVERIFY(step(2600).meow > .85);
     }
 
+    void yarnMotion_data()
+    {
+        QTest::addColumn<int>("coat");
+        QTest::newRow("midnight") << int(Midnight);
+        QTest::newRow("fox") << int(RedFox);
+    }
+
     void yarnMotion()
     {
+        QFETCH(int, coat);
         for (int hz : {30, 60, 144, 240}) {
             Cat cat;
             const QPointF start(200, 200);
-            const Settings settings{.size = 100};
+            const Settings settings{.coat = coat, .size = 100};
             const auto frame = [&](int tick, QPointF offset) {
                 return cat.step(qRound(tick * 1000. / hz), start + offset, {0, 0, 900, 600}, settings).pose;
             };
@@ -343,12 +351,15 @@ private Q_SLOTS:
         const double side = std::numbers::pi / 2;
         Pose p{.gait = 1, .heading = side, .headHeading = side, .tailHeading = side, .yarn = 1};
         const auto paws = QRect(5, 72, 38, 17);
-        const auto first = drawCat(p, Midnight, 100).copy(paws);
-        p.phase = std::numbers::pi;
-        QVERIFY(first != drawCat(p, Midnight, 100).copy(paws));
+        for (auto coat : {Midnight, RedFox}) {
+            p.phase = 0;
+            const auto first = drawCat(p, coat, 100).copy(paws);
+            p.phase = std::numbers::pi;
+            QVERIFY(first != drawCat(p, coat, 100).copy(paws));
+        }
         p.gait = 0;
         for (int coat = 0; coat < CoatCount; ++coat) {
-            const QRect ball = coat == Midnight ? QRect(73, 62, 12, 12) : QRect(15, 72, 12, 12);
+            const QRect ball = usesMidnightRig(coat) ? QRect(73, 62, 12, 12) : QRect(15, 72, 12, 12);
             p.time = p.yarnAngle = 0;
             const auto still = drawCat(p, coat, 100).copy(ball);
             p.time = .42;
@@ -440,7 +451,43 @@ private Q_SLOTS:
         const auto profile = goldPixels(std::numbers::pi / 2);
         QVERIFY(front > profile && profile > 0);
         QCOMPARE(goldPixels(std::numbers::pi), 0);
+    }
 
+    void foxArtwork()
+    {
+        const double right = std::numbers::pi / 2;
+        Pose p{.heading = right, .headHeading = right, .tailHeading = right};
+        const auto profile = drawCat(p, RedFox, 112);
+        QVERIFY(profile != drawCat(p, Midnight, 112));
+        const QRect brush(0, 10, 35, 54);
+        int cream = 0, red = 0;
+        for (int y = brush.top(); y <= brush.bottom(); ++y) {
+            for (int x = brush.left(); x <= brush.right(); ++x) {
+                const auto color = profile.pixelColor(x, y);
+                if (color.alpha() < 250)
+                    continue;
+                if (color.red() > 245 && color.green() > 220 && color.blue() < 225)
+                    ++cream;
+                if (color.red() > 185 && color.green() < 135 && color.blue() < 80)
+                    ++red;
+            }
+        }
+        QVERIFY(cream > 20);
+        QVERIFY(red > 80);
+        p.tail = 1;
+        QVERIFY(drawCat(p, RedFox, 112).copy(brush) != profile.copy(brush));
+    }
+
+    void turnsFit_data()
+    {
+        QTest::addColumn<int>("coat");
+        QTest::newRow("midnight") << int(Midnight);
+        QTest::newRow("fox") << int(RedFox);
+    }
+
+    void turnsFit()
+    {
+        QFETCH(int, coat);
         for (int i = 0; i < 32; ++i) {
             const double yaw = i * std::numbers::pi / 16;
             for (int action = 0; action < 4; ++action) {
@@ -452,7 +499,7 @@ private Q_SLOTS:
                     p.roll = i * 360. / 32;
                     p.tuck = std::min(1., std::min(i, 32 - i) / 5.);
                 }
-                const auto image = drawCat(p, Midnight, 112);
+                const auto image = drawCat(p, coat, 112);
                 for (int j = 0; j < 112; ++j) {
                     QVERIFY(qAlpha(image.pixel(j, 0)) < 64);
                     QVERIFY(qAlpha(image.pixel(j, 111)) < 64);
@@ -521,7 +568,14 @@ private Q_SLOTS:
         QVERIFY(!module->needsSave());
         QCOMPARE(Settings::read().coat, int(Lilac));
         QCOMPARE(Settings::read().size, 84);
+        coat->setCurrentIndex(RedFox);
+        QVERIFY(module->needsSave());
+        module->save();
+        QCOMPARE(Settings::read().coat, int(RedFox));
+        module->load();
+        QCOMPARE(coat->currentIndex(), int(RedFox));
         module->defaults();
+        QCOMPARE(coat->currentIndex(), int(Midnight));
         QCOMPARE(size->value(), 72);
         module->save();
         QCOMPARE(Settings::read(), Settings{});
@@ -541,10 +595,19 @@ private Q_SLOTS:
         QVERIFY(!panel.grab().isNull());
         auto actions = panel.findChild<QComboBox *>();
         QVERIFY(actions && actions->count() == 12);
+        auto coat = panel.findChild<QComboBox *>("coat");
+        QVERIFY(coat);
+        coat->setCurrentIndex(RedFox);
+        QCOMPARE(panel.settings().coat, int(RedFox));
+        QCOMPARE(actions->itemText(int(Demo::Purr)), QStringLiteral("Hearts"));
+        QCOMPARE(actions->itemText(int(Demo::Meow)), QStringLiteral("Yip"));
         for (int i = 0; i < actions->count(); ++i) {
             actions->setCurrentIndex(i);
             QVERIFY(!panel.grab().isNull());
         }
+        coat->setCurrentIndex(Midnight);
+        QCOMPARE(actions->itemText(int(Demo::Purr)), QStringLiteral("Purr"));
+        QCOMPARE(actions->itemText(int(Demo::Meow)), QStringLiteral("Meow"));
     }
 };
 int main(int argc, char **argv)

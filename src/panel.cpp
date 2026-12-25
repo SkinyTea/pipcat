@@ -173,10 +173,14 @@ Panel::Panel(QWidget *parent)
 
     coat = new QComboBox(this);
     coat->setObjectName("coat");
-    coat->addItems({tr("Calico"), tr("Marmalade"), tr("Tuxedo"), tr("Lilac"), tr("Midnight")});
+    coat->addItems({tr("Calico"), tr("Marmalade"), tr("Tuxedo"), tr("Lilac"), tr("Midnight"), tr("Red Fox")});
     coat->setIconSize({28, 28});
     for (int i = 0; i < CoatCount; ++i)
         coat->setItemIcon(i, QIcon(QPixmap::fromImage(drawCat({}, i, 56))));
+    connect(coat, &QComboBox::currentIndexChanged, this, [this, demos](int index) {
+        demos->setItemText(int(Demo::Purr), index == RedFox ? tr("Hearts") : tr("Purr"));
+        demos->setItemText(int(Demo::Meow), index == RedFox ? tr("Yip") : tr("Meow"));
+    });
     form->addRow(tr("&Coat"), coat);
 
     sizeSlider = new QSlider(Qt::Horizontal, this);
@@ -185,7 +189,7 @@ Panel::Panel(QWidget *parent)
     auto sizeRow = new QHBoxLayout;
     sizeRow->addWidget(sizeSlider);
     sizeRow->addWidget(sizeLabel);
-    sizeSlider->setAccessibleName(tr("Cat size"));
+    sizeSlider->setAccessibleName(tr("Companion size"));
     form->addRow(tr("Size"), sizeRow);
     nap = new QSpinBox(this);
     nap->setRange(2, 60);

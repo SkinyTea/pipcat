@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(PipCat VERSION 1.2 LANGUAGES CXX)
+project(PipCat VERSION 1.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,7 +15,7 @@ include(GNUInstallDirs)
 message(STATUS "Building Pip for KWin ${KWin_VERSION}")
 set(PLUGINS "${CMAKE_INSTALL_LIBDIR}/qt6/plugins/kwin/effects" CACHE STRING "KWin effects directory")
 
-add_library(cat STATIC src/cat.cpp src/draw.cpp src/midnight.cpp src/settings.cpp)
+add_library(cat STATIC src/cat.cpp src/draw.cpp src/midnight.cpp src/fox.cpp src/settings.cpp)
 target_include_directories(cat PUBLIC src)
 target_link_libraries(cat PUBLIC Qt6::Gui KF6::ConfigCore)
 

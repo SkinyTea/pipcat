@@ -264,12 +264,12 @@ void legs(QPainter &p, const Pose &pose, const Fur &fur, double facing, double h
 }
 } // namespace
 
-QImage drawMidnight(const Pose &pose, int pixels, QPointF offset);
+QImage drawMidnight(const Pose &pose, int coat, int pixels, QPointF offset);
 
 static QImage renderCat(const Pose &pose, int coat, int pixels, QPointF offset)
 {
-    if (coat == Midnight)
-        return drawMidnight(pose, pixels, offset);
+    if (usesMidnightRig(coat))
+        return drawMidnight(pose, coat, pixels, offset);
     QImage image(pixels, pixels, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
     QPainter p(&image);

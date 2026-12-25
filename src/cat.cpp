@@ -210,7 +210,7 @@ Frame Cat::step(qint64 now, QPointF pointer, QRectF screen, const Settings &s, b
         else if (std::abs(delta.x()) > 1.5 * std::abs(delta.y()))
             yarnVertical = false;
         const double distance = std::copysign(length(delta), yarnVertical ? delta.y() : delta.x());
-        const double radius = size * (s.coat == Midnight ? .14 : .12);
+        const double radius = size * (usesMidnightRig(s.coat) ? .14 : .12);
         yarnAngle = std::remainder(yarnAngle + distance / radius, 2 * pi);
     }
     if (reset || !travel.isNull() || heldAt >= 0 || busy)

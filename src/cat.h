@@ -6,7 +6,12 @@
 namespace Pip
 {
 // Coat numbers are saved in pipcatrc.
-enum Coat { Calico, Marmalade, Tuxedo, Lilac, Midnight, CoatCount };
+enum Coat { Calico, Marmalade, Tuxedo, Lilac, Midnight, RedFox, CoatCount };
+
+constexpr bool usesMidnightRig(int coat)
+{
+    return coat == Midnight || coat == RedFox;
+}
 
 struct Settings {
     int coat = Midnight;

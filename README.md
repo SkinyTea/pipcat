@@ -1,6 +1,6 @@
 # Pip the Cat
 
-A small animated cat for **KDE Plasma 6.8 on Wayland**. Pip trots beside your normal pointer, taps a paw when you click and dozes off when you stop moving.
+A small animated cat or red fox for **KDE Plasma 6.8 on Wayland**. Pip trots beside your normal pointer, taps a paw when you click and dozes off when you stop moving.
 
 ![Pip walking, waving a paw and falling asleep in the preview](pip.gif)
 
@@ -12,25 +12,30 @@ Run these commands from the project directory as your usual desktop user.
 ./pipcat preview
 ```
 
-Pick **Midnight** under **Coat** for the black kitten with gold eyes. Trace a slow circle in the sky to see Pip turn from profile to front and back, then speed up to see the gallop. The other four coats keep their original artwork. Your saved coat and size carry over from earlier builds.
+Pick **Midnight** under **Coat** for the black kitten with gold eyes, or **Red Fox** for a little fox with dark paws and a white-tipped tail. Trace a slow circle in the sky to see them turn from profile to front and back, then speed up to see the gallop. Let the fox settle in for a nap to see the tail curl under its chin. Your saved coat and size carry over from earlier builds.
 
-The preview menu has demonstrations with full, half and quarter speed playback. [Watch a 60 fps sample](pip.mp4) or [compare the poses](poses.png).
+The preview menu has demonstrations with full, half and quarter speed playback.
+
+| Companion | 60 fps preview | Pose sheet |
+| --- | --- | --- |
+| Midnight | [Watch the kitten](pip.mp4) | [Cat poses](poses.png) |
+| Red Fox | [Watch the fox](fox.mp4) | [Fox poses](fox-poses.png) |
 
 | Input | Reaction |
 | --- | --- |
 | Move slowly, then quickly | Pip walks, then runs, looking in the direction of travel |
 | Left or right click | Lift and tap the corresponding paw |
 | Middle click or three-finger swipe | Raise both paws |
-| Hold the left button still or shake gently | Purr with floating hearts |
+| Hold the left button still or shake gently | Purr or show floating hearts |
 | Drag with the left button | Pip [pushes the yarn ball](yarn.mp4) with her front paws. Drag faster to roll it faster, or pause to stop it. |
-| Double-click or two-finger pinch | Meow |
+| Double-click or two-finger pinch | Meow or yip |
 | Scroll vertically | Roll forward or backward |
 | Shake quickly with wider movements | Spin and fall onto the back |
 | Leave the pointer still | Sit, lie down, and nap |
 | Tap after a nap | Wake and stretch |
 | Named wait or progress cursor | Follow three orbiting dots |
 
-Purring and meowing are visual. The effect observes input, so gestures and clicks still reach their usual targets. Use the preview to experiment without activating desktop actions. The touchpad shortcuts depend on KWin receiving the corresponding gesture. Apps that draw their own cursor image may not expose a recognizable busy shape.
+All reactions are silent. The effect observes input, so gestures and clicks still reach their usual targets. Use the preview to experiment without activating desktop actions. The touchpad shortcuts depend on KWin receiving the corresponding gesture. Apps that draw their own cursor image may not expose a recognizable busy shape.
 
 **Save** stores your preferences in `~/.config/pipcatrc` and refreshes the effect if it is running. **Cancel** leaves them alone. Only the preview window shows the landscape. The GIF uses a larger cat and a two-second nap timer.
 
