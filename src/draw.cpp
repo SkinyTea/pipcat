@@ -264,12 +264,13 @@ void legs(QPainter &p, const Pose &pose, const Fur &fur, double facing, double h
 }
 } // namespace
 
-QImage drawMidnight(const Pose &pose, int coat, int pixels, QPointF offset);
+QImage drawMidnight(const Pose &pose, int coat, QSize canvas, QPointF offset, qreal leftPad);
 
-static QImage renderCat(const Pose &pose, int coat, int pixels, QPointF offset)
+static QImage renderCat(const Pose &pose, int coat, QSize canvas, QPointF offset, qreal leftPad)
 {
     if (usesMidnightRig(coat))
-        return drawMidnight(pose, coat, pixels, offset);
+        return drawMidnight(pose, coat, canvas, offset, leftPad);
+    const int pixels = canvas.height();
     QImage image(pixels, pixels, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
     QPainter p(&image);
@@ -338,19 +339,21 @@ static QImage renderCat(const Pose &pose, int coat, int pixels, QPointF offset)
 
 QImage drawCat(const Pose &pose, int coat, int pixels)
 {
-    return renderCat(pose, coat, pixels, {});
+    return renderCat(pose, coat, {pixels, pixels}, {}, 0);
 }
 
 QPointF Frame::alignedPosition(qreal scale) const
 {
-    return QPointF((rect.topLeft() * scale).toPoint()) / scale;
+    return QPointF((paintRect().topLeft() * scale).toPoint()) / scale;
 }
 
 QImage Frame::render(int coat, qreal scale) const
 {
     // Keep the texture aligned with device pixels and paint the fractional
     // remainder into the artwork so slow travel doesn't step a pixel at a time.
-    const QPointF offset = (rect.topLeft() - alignedPosition(scale)) * scale;
-    return renderCat(pose, coat, qCeil(rect.width() * scale), offset);
+    const QRectF bounds = paintRect();
+    const QPointF offset = (bounds.topLeft() - alignedPosition(scale)) * scale;
+    const QSize canvas(qCeil(bounds.width() * scale), qCeil(bounds.height() * scale));
+    return renderCat(pose, coat, canvas, offset, padding.left() * scale);
 }
 } // namespace Pip

@@ -134,13 +134,13 @@ void tail(FurParts &parts, const Pose &p, Point hip, double yaw, double trail, d
     const double flank = std::clamp(2 * x + .85, -1., 1.);
     end = mix(end, {50 + 45 * flank, 70 + wag}, rest);
     control = mix(control, {50 + 30 * flank, 84}, rest);
-    end = mix(end, {50 - 24 * flank, 74}, p.lie);
-    control = mix(control, {50 + 27 * flank, 90}, p.lie);
-    end = mix(end, {36, 68}, p.tuck);
-    control = mix(control, {68, 84}, p.tuck);
-    end = mix(end, {98, 53 + wag}, p.fall);
+    const double curl = 1 - 2 * p.side;
+    end = mix(end, {50 - 24 * curl, 74}, p.lie);
+    control = mix(control, {50 + 27 * curl, 90}, p.lie);
+    end = mix(end, {32, 68}, p.tuck * p.tuck);
+    control = mix(control, {73, 84}, p.tuck);
+    end = mix(end, {98, 50 + wag}, p.fall * p.fall);
     control = mix(control, {88, 75}, p.fall);
-    end.setX(std::clamp(end.x(), -14., 114.));
 
     // Offset a curved centre line along its normal. The cream tip shares the
     // same edges as the red fur so the markings stay in place during a wag.

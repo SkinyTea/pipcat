@@ -24,7 +24,7 @@ public:
     {
         const auto frame = cat.step(now, pos, screen, settings, busy);
         setPosition(frame.alignedPosition(scale));
-        setSize(frame.rect.size());
+        setSize(frame.paintRect().size());
         setImage(frame.render(settings.coat, scale));
         setVisible(true);
         return frame.delayMs;

@@ -34,17 +34,22 @@ struct Pose {
     double heading = 0, headHeading = 0, tailHeading = 0;
     double sit = 0, lie = 0, sleep = 0, stretch = 0;
     double left = 0, right = 0, meow = 0, purr = 0;
+    double leftReach = 0, rightReach = 0;
     double leftImpact = 0, rightImpact = 0;
     double yarn = 0, yarnAngle = 0, loading = 0;
-    double roll = 0, tuck = 0, fall = 0;
+    double roll = 0, tuck = 0, fall = 0, dizzy = 0;
     double side = 0;
 };
 
 struct Frame {
+    // The tracker uses a fixed square so a change of gait never feeds
+    // back into the measured pointer velocity.
     QRectF rect;
     Pose pose;
     // Zero requests the next display frame. Idle animations can run more slowly.
     int delayMs;
+    QMarginsF padding;
+    QRectF paintRect() const { return rect.marginsAdded(padding); }
     QPointF alignedPosition(qreal scale) const;
     QImage render(int coat, qreal scale) const;
 };

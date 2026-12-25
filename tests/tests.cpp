@@ -32,6 +32,8 @@ private Q_SLOTS:
                 auto frame = cat.step(now += 16, p, screen, s);
                 QVERIFY(screen.contains(frame.rect));
                 QVERIFY(!frame.rect.contains(p));
+                QVERIFY(screen.contains(frame.paintRect()));
+                QVERIFY(!frame.paintRect().contains(p));
                 QCOMPARE(frame.rect.width(), s.size);
             }
         }
@@ -74,13 +76,20 @@ private Q_SLOTS:
         QCOMPARE(nap.pose.sleep, 1);
         QVERIFY(nap.delayMs > 0);
         cat.button(Qt::LeftButton, true, {45, 55}, 9200);
-        frame(9200);
+        const auto wake = frame(9200);
+        QCOMPARE(wake.pose.lie, 1.);
+        QVERIFY(wake.pose.sleep < .1);
+        QCOMPARE(wake.pose.left, 0.);
         cat.button(Qt::LeftButton, false, {45, 55}, 9250);
         auto boop = frame(9300);
         QVERIFY(boop.pose.sleep < .1);
+        QVERIFY(boop.pose.lie < .5 && boop.pose.left == 0.);
+        boop = frame(9420);
         QVERIFY(boop.pose.left > .8 && boop.pose.right == 0);
         QCOMPARE(boop.delayMs, 0);
         QVERIFY(frame(9450).pose.stretch > .9);
+        const auto tap = frame(9550);
+        QVERIFY(tap.pose.leftReach > .95 && tap.pose.leftImpact > .95);
         cat.button(Qt::RightButton, true, {45, 55}, 9800);
         boop = frame(9900);
         QVERIFY(boop.pose.left == 0 && boop.pose.right > .8);
@@ -110,6 +119,63 @@ private Q_SLOTS:
             auto rest = frame(hz * 3, 300);
             QCOMPARE(rest.pose.gait, 0);
             QVERIFY(std::abs(rest.rect.x() - 322) < .1);
+        }
+    }
+
+    void stride_data()
+    {
+        QTest::addColumn<int>("coat");
+        QTest::addColumn<int>("direction");
+        QTest::newRow("midnight-left") << int(Midnight) << -1;
+        QTest::newRow("midnight-right") << int(Midnight) << 1;
+        QTest::newRow("fox-left") << int(RedFox) << -1;
+        QTest::newRow("fox-right") << int(RedFox) << 1;
+    }
+
+    void stride()
+    {
+        QFETCH(int, coat);
+        QFETCH(int, direction);
+        const Settings settings{.coat = coat, .size = 112};
+        const QRectF screen(-1440, 0, 2880, 900);
+        int walkArea = 0, walkWidth = 0;
+        for (int speed : {160, 400, 800}) {
+            Cat cat;
+            int area = 0, width = 0;
+            for (int i = 0; i < 80; ++i) {
+                const int t = qRound(1000. * i / 60);
+                const QPointF pointer(direction * speed * t / 1000., 400);
+                const auto f = cat.step(t, pointer, screen, settings);
+                if (i < 20)
+                    continue;
+                QVERIFY(screen.contains(f.paintRect()));
+                const double gap = f.paintRect().left() - pointer.x();
+                QVERIFY(gap >= (speed == 160 ? 14 : 21.9));
+                QVERIFY(speed == 160 ? f.pose.run < .1 : f.pose.run > .9);
+                const auto image = f.render(coat, 1);
+                QCOMPARE(image.size(), QSize(qCeil(f.paintRect().width()), settings.size));
+                int first = image.width(), last = -1;
+                for (int y = 0; y < image.height(); ++y) {
+                    const auto line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+                    for (int x = 0; x < image.width(); ++x) {
+                        if (qAlpha(line[x]) > 120) {
+                            first = std::min(first, x);
+                            last = std::max(last, x);
+                            ++area;
+                        }
+                    }
+                }
+                width += last - first + 1;
+            }
+            // Compare whole cycles. A bounding animal should extend on
+            // average and keep its mass, even during the fastest chase.
+            if (speed == 160) {
+                walkArea = area;
+                walkWidth = width;
+            } else {
+                QVERIFY(area > .9 * walkArea);
+                QVERIFY(width > walkWidth * (coat == Midnight ? 1.25 : 1.12));
+            }
         }
     }
 
@@ -370,6 +436,48 @@ private Q_SLOTS:
         }
     }
 
+    void yarnGrip()
+    {
+        // Sample the rendered paws, including the layers where they cross
+        // the yarn. The ball must still be visible between them.
+        for (auto coat : {Midnight, RedFox}) {
+            for (int direction : {-1, 0, 1}) {
+                const double yaw = direction * std::numbers::pi / 2;
+                Pose p{.gait = 1, .heading = yaw, .headHeading = yaw, .tailHeading = yaw, .yarn = 1};
+                // At 100 px with 8 px of room on each side, the ball
+                // projects below the face or 34 px to either side.
+                const QPoint ball(58 + direction * 34, direction ? 67 : 82);
+                for (int i = 0; i < 16; ++i) {
+                    p.phase = i * std::numbers::pi / 8;
+                    p.tail = std::cos(p.phase);
+                    p.yarnAngle = 2 * p.phase;
+                    const Frame frame{{0, 0, 100, 100}, p, 0, {8, 0, 8, 0}};
+                    const auto image = frame.render(coat, 1);
+                    const auto pawAt = [&](int dx, int dy) {
+                        int fur = 0;
+                        for (int y = dy - 2; y <= dy + 2; ++y) {
+                            for (int x = dx - 2; x <= dx + 2; ++x) {
+                                const auto pixel = image.pixel(ball + QPoint(x, y));
+                                if (qAlpha(pixel) > 125 && qRed(pixel) < 105 && qGreen(pixel) < 75)
+                                    ++fur;
+                            }
+                        }
+                        return fur >= 10;
+                    };
+                    if (direction) {
+                        QVERIFY(pawAt(-direction * 8, -7)); // In front of the yarn
+                        QVERIFY(pawAt(-direction * 5, -16)); // Over the top
+                    } else {
+                        QVERIFY(pawAt(-9, -7));
+                        QVERIFY(pawAt(9, -7));
+                    }
+                    const auto center = image.pixel(ball);
+                    QVERIFY(qRed(center) > 150 && qGreen(center) > 100 && qBlue(center) < 130);
+                }
+            }
+        }
+    }
+
     void shake()
     {
         for (int amplitude : {3, 18, 65}) {
@@ -547,6 +655,38 @@ private Q_SLOTS:
         }
     }
 
+    void combinedGesturesFit()
+    {
+        // Drag during a roll, then land a two-paw tap. The ball and tap
+        // marks stay on the ground even while the body rotates or shifts.
+        for (auto coat : {Midnight, RedFox}) {
+            for (int size : {32, 72, 112}) {
+                Cat cat;
+                const Settings settings{.coat = coat, .size = size};
+                for (int i = 0; i < 80; ++i) {
+                    const int t = i * 16;
+                    const QPointF pointer(300.25 + std::min(i, 35) * 4, 240.6 + std::min(i, 35) * 2);
+                    if (i == 1)
+                        cat.scroll(120, t);
+                    if (i == 3 || i == 36)
+                        cat.button(Qt::LeftButton, i == 3, pointer, t);
+                    if (i == 51)
+                        cat.play(Trick::Both, t);
+                    const auto f = cat.step(t, pointer, {0, 0, 800, 600}, settings);
+                    const auto image = f.render(coat, i % 2 ? 1.25 : 1.);
+                    for (int x = 0; x < image.width(); ++x) {
+                        QVERIFY(qAlpha(image.pixel(x, 0)) < 64);
+                        QVERIFY(qAlpha(image.pixel(x, image.height() - 1)) < 64);
+                    }
+                    for (int y = 0; y < image.height(); ++y) {
+                        QVERIFY(qAlpha(image.pixel(0, y)) < 64);
+                        QVERIFY(qAlpha(image.pixel(image.width() - 1, y)) < 64);
+                    }
+                }
+            }
+        }
+    }
+
     void turnsFit_data()
     {
         QTest::addColumn<int>("coat");
@@ -599,6 +739,11 @@ private Q_SLOTS:
         item.advance(200, {-300, 10}, {-1920, 0, 1920, 1080}, 2, {});
         QVERIFY(item.position().x() < 0);
         QCOMPARE(item.image().size(), QSize(144, 144));
+        for (int i = 1; i < 30; ++i)
+            item.advance(200 + i * 16, {-300. - i * 10, 10}, {-1920, 0, 1920, 1080}, 1.25, {});
+        QVERIFY(item.size().width() > 90);
+        QCOMPARE(item.size().height(), 72.);
+        QCOMPARE(item.image().size(), QSize(qCeil(item.size().width() * 1.25), 90));
     }
 
     void effectPlugin()

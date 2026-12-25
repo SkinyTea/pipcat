@@ -8,6 +8,9 @@ namespace Pip
 namespace
 {
 constexpr double pi = std::numbers::pi;
+// The arrow extends to the right of its hotspot.
+constexpr double gapOnRight = 14, gapOnLeft = 8, arrowWidth = 22;
+
 double smooth(double start, double end, double x)
 {
     const double u = std::clamp((x - start) / (end - start), 0., 1.);
@@ -33,6 +36,29 @@ double length(QPointF p)
 double angleTo(double from, double to)
 {
     return std::remainder(to - from, 2 * pi);
+}
+
+// Give the tail and outstretched paws room on either side of the tracker.
+// Spend any space lost to the cursor on the opposite side. Near a corner
+// the renderer can still fit the pose into the original square.
+QMarginsF stridePadding(const QRectF &rect, const Pose &pose, QPointF pointer, const QRectF &screen)
+{
+    const double extent = std::lerp(.36 * pose.run, .16, pose.yarn) * (1 - std::max(pose.tuck, pose.fall));
+    const double extra = rect.width() * extent;
+    if (extra <= 0)
+        return {};
+    double left = rect.left() - screen.left();
+    double right = screen.right() - rect.right();
+    // Release the extra space gradually while arcing above or below the
+    // pointer. Switching margins at the edge would jump half a stride.
+    const double gap = std::max(rect.top() - pointer.y(), pointer.y() - rect.bottom());
+    const double clear = smooth(8, 8 + extra, gap) * extra;
+    if (pointer.x() < rect.center().x())
+        left = std::min(left, std::max(clear, rect.left() - pointer.x() - arrowWidth));
+    else
+        right = std::min(right, std::max(clear, pointer.x() - rect.right() - gapOnLeft));
+    const double before = std::min(left, std::max(extra * .5, extra - right));
+    return {before, 0, std::min(right, extra - before), 0};
 }
 } // namespace
 
@@ -174,10 +200,10 @@ void Cat::follow(QPointF pointer, QRectF screen, double size, double dt, bool re
     const double minX = screen.left(), maxX = screen.right() - size;
     const double minY = screen.top(), maxY = screen.bottom() - size;
     position = {qBound(minX, spring.x(), maxX), qBound(minY, spring.y(), maxY)};
-    if (turn == 0 && pointer.x() + 14 <= maxX) {
-        position.setX(std::max(position.x(), pointer.x() + 14));
-    } else if (turn == 1 && pointer.x() - size - 8 >= minX) {
-        position.setX(std::min(position.x(), pointer.x() - size - 8));
+    if (turn == 0 && pointer.x() + gapOnRight <= maxX) {
+        position.setX(std::max(position.x(), pointer.x() + gapOnRight));
+    } else if (turn == 1 && pointer.x() - size - gapOnLeft >= minX) {
+        position.setX(std::min(position.x(), pointer.x() - size - gapOnLeft));
     } else {
         const double separation = std::abs(position.x() + size * .5 - pointer.x()) - size * .5;
         const double lift = 1 - smooth(5, 21, separation);
@@ -223,7 +249,8 @@ Frame Cat::step(qint64 now, QPointF pointer, QRectF screen, const Settings &s, b
     // one-pixel step in a diagonal should not swing the head through 90 degrees.
     bearingVelocity += (motion - bearingVelocity) * (1 - std::exp(-38 * dt));
     const double speed = length(bearingVelocity);
-    const bool nuzzling = (trick == Trick::Purr && now - trickAt < 520) || (purr > .1 && !dragging);
+    const bool projected = usesMidnightRig(s.coat);
+    const bool nuzzling = !dragging && ((trick == Trick::Purr && now - trickAt < 740) || purr > .1);
     const bool settling = now - activeAt > 620 && speed <= 12;
     if (nuzzling)
         targetHeading = 0;
@@ -231,8 +258,8 @@ Frame Cat::step(qint64 now, QPointF pointer, QRectF screen, const Settings &s, b
         targetHeading = std::atan2(bearingVelocity.x(), bearingVelocity.y());
     else if (settling)
         targetHeading = onLeft ? 1.03 : -1.03;
-    else if (now - std::max(leftAt, rightAt) < 280)
-        targetHeading = onLeft ? .18 : -.18;
+    else if (now - std::max(leftAt, rightAt) < 510)
+        targetHeading = onLeft ? .71 : -.71;
     const auto steer = [dt](double from, double to, double rate) {
         return from + ease(0, angleTo(from, to), rate, dt);
     };
@@ -245,8 +272,12 @@ Frame Cat::step(qint64 now, QPointF pointer, QRectF screen, const Settings &s, b
 
     const double moving = smooth(3, 54, speed);
     gait = ease(gait, moving, moving > gait ? 29 : 16, dt);
-    run = ease(run, smooth(230, 690, speed), 16, dt);
-    const double frequency = 1.4 + 1.5 * smooth(0, 310, speed) + run * 1.3;
+    run = ease(run, projected ? smooth(190, 380, speed) : smooth(230, 690, speed), 16, dt);
+    // Lengthen the stride first. Once the cat is bounding, faster motion
+    // comes from cadence. Keep the same phase through both transitions.
+    const double frequency = projected
+        ? 1.3 + 1.4 * smooth(0, 190, speed) + 2.2 * smooth(300, 875, speed)
+        : 1.4 + 1.5 * smooth(0, 310, speed) + run * 1.3;
     phase = std::fmod(phase + 2 * pi * frequency * dt, 2 * pi);
     lookX = ease(lookX, std::clamp(motion.x() / 360., -1., 1.), 14, dt);
     lookY = ease(lookY, std::clamp(motion.y() / 420., -1., 1.), 14, dt);
@@ -260,10 +291,12 @@ Frame Cat::step(qint64 now, QPointF pointer, QRectF screen, const Settings &s, b
     if (sleep > .45 && idle < .1 && now - wakeAt > 1000)
         wakeAt = now;
     const double wake = (now - wakeAt) / 1000.;
-    sit = ease(sit, smooth(.42, .94, idle), 16, dt);
-    lie = ease(lie, smooth(s.napAfter - 1., s.napAfter - .25, idle), 13, dt);
+    sit = ease(sit, smooth(.66, 1.35, idle), 16, dt);
+    // On a stationary wake, let the eyes open before the body uncurls.
+    if (wake >= .07 || moving > 0)
+        lie = ease(lie, smooth(s.napAfter - 1., s.napAfter - .25, idle), 13, dt);
     sleep = ease(sleep, smooth(s.napAfter - .28, s.napAfter + .22, idle), idle < .1 ? 28 : 12, dt);
-    purr = ease(purr, double(holding || (trick == Trick::Purr && age < .48)), 18, dt);
+    purr = ease(purr, double(holding || (trick == Trick::Purr && age < .70)), 15, dt);
     yarn = ease(yarn, double(dragging), 17, dt);
     loading = ease(loading, double(busy), 13, dt);
 
@@ -287,11 +320,20 @@ Frame Cat::step(qint64 now, QPointF pointer, QRectF screen, const Settings &s, b
     pose.breath = std::sin(pose.time * 2.65);
     pose.tail = std::sin(pose.time * 3.8) * (1 - sleep);
     pose.blink = pulse(std::fmod(pose.time, 3.7) - 2.68, .081, .11, .23);
-    const double leftAge = (now - leftAt) / 1000., rightAge = (now - rightAt) / 1000.;
-    pose.left = pulse(leftAge, .09, .148, .235);
-    pose.right = pulse(rightAge, .09, .148, .235);
-    pose.leftImpact = pulse(leftAge - .20, .035, .06, .20);
-    pose.rightImpact = pulse(rightAge - .20, .035, .06, .20);
+    // A click that wakes Pip first opens her eyes. Give a two-paw jump
+    // a longer airborne beat before sending both paws towards the target.
+    const auto pawAge = [&](qint64 pressed) {
+        const bool waking = projected && pressed <= wakeAt && wakeAt - pressed < 100;
+        return (now - pressed) / 1000. - (waking ? .12 : 0.);
+    };
+    const double leftAge = pawAge(leftAt), rightAge = pawAge(rightAt);
+    const double hang = projected && leftAt == rightAt ? .075 : 0.;
+    pose.left = pulse(leftAge, .09, .148 + hang, .235 + hang);
+    pose.right = pulse(rightAge, .09, .148 + hang, .235 + hang);
+    pose.leftReach = pulse(leftAge - hang - .08, .125, .20, .36);
+    pose.rightReach = pulse(rightAge - hang - .08, .125, .20, .36);
+    pose.leftImpact = pulse(leftAge - hang - .19, .035, .075, .21);
+    pose.rightImpact = pulse(rightAge - hang - .19, .035, .075, .21);
     pose.side = smooth(0, 1, turn);
     pose.stretch = pulse(wake, .23, .32, .70) * (1 - gait);
     if (trick == Trick::Stretch)
@@ -305,14 +347,26 @@ Frame Cat::step(qint64 now, QPointF pointer, QRectF screen, const Settings &s, b
         const auto ramp = [](double t) { return t < .12 ? t * t / .24 : t - .06; };
         const double elapsed = age < duration - .12 ? ramp(age) : duration - .12 - ramp(duration - age);
         pose.roll = rollDirection * 360 * elapsed / .48;
-    } else if (trick == Trick::Tumble && age < 1.78) {
-        pose.roll = 720 * smooth(0, .56, age);
-        pose.fall = pulse(age - .42, .20, 1.06, 1.36);
+    } else if (trick == Trick::Tumble && age < 2.42) {
+        pose.roll = 720 * smooth(0, .78, age);
+        pose.dizzy = pulse(age - .42, .18, 1.62, 2.);
+        pose.fall = pulse(age - .73, .26, 1.22, 1.66);
     }
     const bool animated = gait > 0 || length(velocity) > 1 || (turn > 0 && turn < 1)
-        || (age < 1.78 && trick != Trick::None) || pose.tuck > 0 || wake < .75 || pose.blink > 0
-        || now - std::max(leftAt, rightAt) < 420 || heldAt >= 0 || purr > 0 || yarn > 0 || loading > 0
+        || (age < 1.78 && trick != Trick::None) || pose.dizzy > 0 || pose.tuck > 0 || wake < .75 || pose.blink > 0
+        || std::min(leftAge, rightAge) < .45 + hang || heldAt >= 0 || purr > 0 || yarn > 0 || loading > 0
         || (lie > 0 && lie < 1) || (sit > 0 && sit < 1) || (sleep > 0 && sleep < 1);
-    return {QRectF(position, QSizeF(size, size)), pose, animated ? 0 : sleep == 1 ? 66 : 33};
+    Frame frame{QRectF(position, QSizeF(size, size)), pose, animated ? 0 : sleep == 1 ? 66 : 33, {}};
+    if (projected) {
+        // A trailing tail can reach the right edge of the arrow during
+        // a chase. Restore the full resting gap as the stride opens,
+        // without feeding that displacement into the spring or heading.
+        const double gap = position.x() - pointer.x();
+        const double longStride = std::max(pose.run, pose.yarn) * smooth(0, gapOnRight, gap);
+        const double advance = std::max(0., arrowWidth - gap) * longStride;
+        frame.rect.moveLeft(std::min(position.x() + advance, screen.right() - size));
+        frame.padding = stridePadding(frame.rect, pose, pointer, screen);
+    }
+    return frame;
 }
 } // namespace Pip

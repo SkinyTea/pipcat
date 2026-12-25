@@ -59,7 +59,7 @@ protected:
         const auto frame = demo == Demo::Pointer ? cat.step(now, target, rect(), options)
                                                  : example.frame(demo, now / slowdown, rect(), options);
         const qreal scale = devicePixelRatioF();
-        p.drawImage(QRectF(frame.alignedPosition(scale), frame.rect.size()), frame.render(options.coat, scale));
+        p.drawImage(QRectF(frame.alignedPosition(scale), frame.paintRect().size()), frame.render(options.coat, scale));
         if (demo != Demo::Pointer) {
             p.setRenderHint(QPainter::Antialiasing);
             p.translate(example.pointer);

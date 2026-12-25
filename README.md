@@ -12,7 +12,9 @@ Run these commands from the project directory as your usual desktop user.
 ./pipcat preview
 ```
 
-Pick **Midnight** under **Coat** for the black kitten with gold eyes, or **Red Fox** for a little fox with dark paws and a white-tipped tail. Trace a slow circle in the sky to see them turn from profile to front and back, then speed up to see the gallop. Let the fox settle in for a nap to see the tail curl under its chin. Your saved coat and size carry over from earlier builds.
+Pick **Midnight** under **Coat** for the black kitten with gold eyes, or **Red Fox** for a little fox with dark paws and a white-tipped tail. Trace a slow circle in the sky to see them turn from profile to front and back, then sweep across the sky to see the gallop. Let Pip settle in for a nap and watch the tail curl around the paws. Your saved coat and size carry over from earlier builds.
+
+For these two coats, **Size** sets the height of the drawing area. A gallop can use up to 36% more width so the paws and tail can stretch out. Pip fits the pose into the available space near the pointer and screen edges.
 
 The preview menu has demonstrations with full, half and quarter speed playback.
 
@@ -30,9 +32,9 @@ The preview menu has demonstrations with full, half and quarter speed playback.
 | Drag with the left button | Pip [pushes the yarn ball](yarn.mp4) with her front paws. Drag faster to roll it faster, or pause to stop it. |
 | Double-click or two-finger pinch | Meow or yip |
 | Scroll vertically | Roll forward or backward |
-| Shake quickly with wider movements | Spin and fall onto the back |
+| Shake quickly with wider movements | Spin, wobble, then land on the back with stars overhead |
 | Leave the pointer still | Sit, lie down, and nap |
-| Tap after a nap | Wake and stretch |
+| Tap after a nap | Open sleepy eyes, stretch and tap back |
 | Named wait or progress cursor | Follow three orbiting dots |
 
 All reactions are silent. The effect observes input, so gestures and clicks still reach their usual targets. Use the preview to experiment without activating desktop actions. The touchpad shortcuts depend on KWin receiving the corresponding gesture. Apps that draw their own cursor image may not expose a recognizable busy shape.
