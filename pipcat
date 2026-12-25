@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Build as the desktop user. Only copying or removing the two plugins needs root.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+plugins=/usr/lib/qt6/plugins/kwin/effects
+effect=plugins/pipcat.so
+config=configs/kwin_pipcat_config.so
+
+configure_build() {
+    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=ON
+}
+
+build_and_test() {
+    configure_build
+    cmake --build build --parallel 4
+    ctest --test-dir build --output-on-failure
+}
+
+enable_pipcat() {
+    local effects=(qdbus6 org.kde.KWin /Effects)
+    local loaded
+    loaded=$("${effects[@]}" org.kde.kwin.Effects.isEffectLoaded pipcat) || return 1
+    if [[ $loaded == true ]]; then
+        echo 'Pip is already loaded. If you updated the plugin, sign out and back in to use the new build.'
+    else
+        "${effects[@]}" org.kde.kwin.Effects.loadEffect pipcat >/dev/null || return 1
+        [[ $("${effects[@]}" org.kde.kwin.Effects.isEffectLoaded pipcat) == true ]] || return 1
+        echo 'KWin loaded Pip the Cat. Move your pointer over the desktop to see her.'
+    fi
+    # Only enable future logins after the running compositor has loaded Pip.
+    kwriteconfig6 --file kwinrc --group Plugins --key pipcatEnabled --type bool true || return 1
+    echo 'Pip is enabled for future logins. You can turn her off in Desktop Effects.'
+}
+
+case "${1:-preview}" in
+    preview)
+        configure_build
+        cmake --build build --parallel 4 --target pip-preview
+        exec ./build/pip-preview
+        ;;
+    test)
+        build_and_test
+        ;;
+    install)
+        if (( $# > 2 )) || [[ -n ${2:-} && $2 != --enable ]]; then
+            echo 'Usage: ./pipcat install [--enable]' >&2
+            exit 2
+        fi
+        build_and_test
+        sudo /usr/bin/install -Dm755 "build/kwin/effects/$config" "$plugins/$config"
+        sudo /usr/bin/install -Dm755 "build/kwin/effects/$effect" "$plugins/$effect"
+        echo 'Installed both Pip plugins.'
+        if [[ ${2:-} == --enable ]]; then
+            if ! enable_pipcat; then
+                echo 'Could not confirm activation. Reopen System Settings, find Desktop Effects, enable Pip the Cat and click Apply.' >&2
+                exit 1
+            fi
+        else
+            echo 'Open System Settings, search Desktop Effects, enable Pip the Cat and click Apply.'
+            echo 'If you updated a loaded copy, log out and back in to use the new build.'
+        fi
+        ;;
+    remove)
+        sudo /usr/bin/rm -f -- "$plugins/$effect" "$plugins/$config"
+        echo 'Removed the plugins. Disable Pip before removal or log out to stop a loaded copy.'
+        ;;
+    *)
+        echo 'Usage: ./pipcat [preview|test|install [--enable]|remove]' >&2
+        exit 2
+        ;;
+esac
